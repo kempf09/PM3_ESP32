@@ -1,0 +1,5 @@
+healthtest/out/
+*.ipa
+*.p12
+*.mobileprovision
+.env*

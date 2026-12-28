@@ -1,0 +1,37 @@
+name: healthtest
+on:
+  push:
+    branches: [throwaway/first]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for iPhone
+        run: |
+          healthtest/build.sh iphoneos
+          codesign -d --entitlements - --xml healthtest/out/iphoneos/PM3HealthTest.app | grep -q com.apple.developer.healthkit
+          cd healthtest/out && mkdir Payload && cp -R iphoneos/PM3HealthTest.app Payload/
+          zip -qry PM3HealthTest.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PM3HealthTest-ipa
+          path: healthtest/out/PM3HealthTest.ipa
+          if-no-files-found: error
+      - name: Start it in the simulator
+        run: |
+          healthtest/build.sh iphonesimulator
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" healthtest/out/iphonesimulator/PM3HealthTest.app
+          xcrun simctl launch "$id" io.github.kempf09.pm3healthtest
+          sleep 10
+          xcrun simctl spawn "$id" launchctl list | grep pm3healthtest
+          xcrun simctl io "$id" screenshot healthtest/out/screen.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-screenshot
+          path: healthtest/out/screen.png
