@@ -1,6 +1,6 @@
 # PM3 Health Bridge: design
 
-Status: **draft for approval**. Date: 2026-12-28.
+Status: **approach A and the power plan are decided. Stage 0 is in progress.** Date: 2026-12-28. Updated: 2026-12-31.
 
 Labels used in this document:
 
@@ -21,7 +21,7 @@ This project adds a small box to the rower. The box reads the PM3 through its US
 3. The box also saves the workout when the iPhone is not there. [Decided: "both" live data and a summary]
 4. The box works without a wall socket. [Decided]
 5. The final time and distance agree with the PM3 screen within 2 seconds and 2 metres. [Proposed]
-6. The box is easy to live with: one button, and charging only a few times a year. [Proposed]
+6. The box is easy to live with: one button, and charging at most about once a month. [Proposed]
 
 ## 3. Not in version 1
 
@@ -48,7 +48,7 @@ This project adds a small box to the rower. The box reads the PM3 through its US
 | Rowing hours on one 18650 (estimate) | about 31 | more than 100 | about 350 may be possible |
 | Main problem | The box must also power the PM3 | "Just Row" clears its results when you press MENU, so they can be lost | More complex. The generator signal is about 15 V and needs isolation |
 
-**Proposed: A.** It is the owner's original idea, it gives live data, and it shows the same numbers as the PM3. B fails goal 2. C is the only approach that may reach 350 hours on one cell. It stays the fallback if charging becomes a problem. The Bluetooth, storage and iPhone parts are the same for A and C, so a later change does not waste that work.
+**Decided: A.** It is the owner's original idea, it gives live data, and it shows the same numbers as the PM3. B fails goal 2. C is the only approach that may reach 350 hours on one cell. It stays the fallback if charging becomes a problem. The Bluetooth, storage and iPhone parts are the same for A and C, so a later change does not waste that work.
 
 ## 6. How it works for the owner
 
@@ -64,26 +64,46 @@ If the iPhone is not there, the box keeps the workout until the next time that i
 
 ## 7. Hardware
 
+**Version 1: power bank** [Decided: the owner accepts a power bank or one 18650. Proposed: power bank]
+
 ```
-protected 1S Li-ion pack (about 7 Ah)
+USB power bank (10 000 mAh)
+  |
+  5 V ---+--- ESP32-S3 board, UART USB-C port or 5V pin
+         |
+         +--- 5 V switch (controlled by a GPIO) --- USB-A socket --- cable --- PM3 (USB-B)
+                                                     D+ to GPIO20, D- to GPIO19
+```
+
+The power bank already contains the battery, charger, protection and 5 V supply. Nothing needs soldering near a lithium cell. Its button is the start button. Two things need a test:
+
+- Many power banks switch off when the load is small. The box uses only about 75 mA at 5 V. The bank must stay on during a full workout. [Test]
+- When the bank switches off, the ESP32 loses its clock. A small clock module with its own battery (DS3231) keeps the date. [Proposed]
+
+**Version 2: one 18650**
+
+```
+protected 18650
   |
  fuse 2 A
   |
 charger with power path, USB-C, 3.3 V buck -- 3.3 V -- RUN/FLASH switch -- ESP32-S3 board
   |                                                                          |
   +-- load output -- 5 V boost (enable from GPIO) -- USB-A socket -- cable -- PM3 (USB-B)
-                                                      D+ / D- to GPIO20 / GPIO19
+                                                      D+ to GPIO20, D- to GPIO19
 ```
 
-- **Board:** ESP32-S3 N16R16V. The N32R16V is a spare. [Decided: the owner has these]
-- **Battery:** one ready-made *protected* 1S pack of about 7 Ah, equal to two 18650 cells. [Proposed]
-- **Charger:** Adafruit 6092 or equal. It must have a power path. A simple TP4056 board with the load connected is not acceptable.
-- **5 V supply:** Adafruit 4654 (TPS61023) or equal. Its enable input must fully disconnect the output. A pull-down keeps it off during reset and sleep.
+- **Board:** the owner's ESP32-S3 dev board. Its module label says **N16R8**, not N16R16V. This is good: all its pins use 3.3 V. The N32R16V is a spare. [Decided]
+  - It has two USB-C ports. Each port seems to feed the board's 5 V line through its own diode. There is no visible `USB-OTG` jumper. The native port therefore probably cannot supply 5 V to the PM3. [Test]
+  - It has a 1117-type 3.3 V regulator and always-on LEDs. These use too much power for battery sleep if the board gets its power from 5 V.
+- **Battery (version 2):** one branded, *protected* 18650 of about 3.5 Ah. [Decided]
+- **Charger (version 2):** Adafruit 6092 or equal. It must have a power path. A simple TP4056 board with the load connected is not acceptable.
+- **5 V supply (version 2):** Adafruit 4654 (TPS61023) or equal. Its enable input must fully disconnect the output. A pull-down keeps it off during reset and sleep.
 - **PM3 connection:** a separate USB-A socket, not the board's own USB-C port. The box can then switch the 5 V supply, whatever the board does. The unused USB-C port is covered.
 - **Button:** from an RTC GPIO to ground. Wakes the box.
 - **Battery measurement:** 470 k / 470 k divider to an ADC1 pin. Low-battery warning near 3.4 V.
 - **LED:** one small status LED, off during sleep. The board's power LED and RGB LED are removed or disconnected.
-- **Pins to avoid:** 0, 3, 19, 20, 26-37, 45-48.
+- **Pins to avoid:** 0, 3, 19, 20, 26-37, 45, 46, and 48 if it drives the RGB LED.
 - **D cells stay in the PM3.** Never replace them with rechargeable cells while the box is in use.
 
 Safety rules: charge with the owner present, not during rowing, between 0 and 45 °C. Use a closed case with cable strain relief, away from the seat, chain and flywheel. Check polarity with a meter before the first connection.
@@ -98,19 +118,20 @@ Usable energy per 3.5 Ah cell: 3.5 Ah x 3.6 V x 0.9 = 11.3 Wh.
 | Typical | 0.36 W | 31 | 63 |
 | High | 0.96 W | 12 | 24 |
 
-The owner asked for 350 hours. **Approach A cannot reach this on a small battery.** This is an open decision for the owner (section 15).
+The owner first asked for 350 hours, and then accepted a smaller battery to start. [Decided]
 
-Time between charges, two cells, typical case, for an *assumed* 3.5 hours of rowing in 7 sessions each week:
+**Time between charges** for 4 hours of rowing each week [Decided: 4 hours], in an assumed 7 sessions:
 
-| Use in one week | Energy |
-|---|---|
-| Rowing: 3.5 h x 0.36 W | 1.26 Wh |
-| Awake after rowing: 7 x 5 min x 0.36 W | 0.21 Wh |
-| Sleep at 0.5 mA | 0.30 Wh |
-| Self-discharge | 0.06 Wh |
-| **Total** | **1.83 Wh** |
+| Use in one week | One 18650 | Power bank |
+|---|---|---|
+| Rowing: 4 h | 1.44 Wh (0.36 W) | 1.50 Wh (0.375 W) |
+| Awake after rowing: 7 x 5 min | 0.21 Wh | 0.22 Wh |
+| Sleep and self-discharge | 0.33 Wh | about 0, because the bank switches off |
+| **Total** | **1.98 Wh** | **1.72 Wh** |
+| Usable energy | 11.3 Wh | about 31 Wh (10 000 mAh x 3.7 V x 0.85) |
+| **Time between charges** | **about 6 weeks** | **about 18 weeks** |
 
-22.7 Wh / 1.83 Wh = **about 12 weeks**. The box must therefore use 0.5 mA or less from the battery during sleep. The PM3's USB current is the largest unknown. [Test]
+The power bank figure uses 5 V directly: 0.20 W for the PM3 and 35 mA x 5 V = 0.175 W for the board. The PM3's USB current is the largest unknown. [Test]
 
 **Low battery:** the box does not start a new workout if the battery cannot supply 2 more hours. It shows this on the LED. It then stays disconnected, and the PM3 works alone.
 
@@ -166,7 +187,7 @@ One file per workout: a header with a version, one 8-byte sample per second (dis
 
 - **Live:** standard Fitness Machine Service with Rower Data, once a second, open to all apps.
 - **Saved workouts:** one private service with four commands: set time, list, fetch from an offset, and acknowledge. It requires pairing. An acknowledge can be repeated safely.
-- **Dates:** the box has no real clock. It stores its own counter with each workout. The phone sends the correct time at each connection, and the box calculates the dates. The date may be wrong by up to 15 minutes after one week without the phone. [Proposed, Test] If the battery was fully empty before a sync, the date is unknown and the app asks the owner.
+- **Dates:** the ESP32 has no real clock of its own. It stores its counter with each workout, and also the DS3231 time if that module is present. The phone sends the correct time at each connection, and the box calculates the dates. The date may be wrong by up to 15 minutes after one week without the phone. [Proposed, Test] If the battery was fully empty before a sync, the date is unknown and the app asks the owner.
 
 ### Sleep
 
@@ -233,12 +254,13 @@ Each stage ends with something that works. A failed gate stops the work and retu
 | 4 | Measure the PM3's 5 V current, idle and during rowing | Above 50 mA: calculate the battery life again and ask the owner |
 | 5 | Connect and disconnect USB during Just Row. The PM3 keeps the workout | Continue. The box then connects only when no workout is open, and the cable needs a lock |
 | 6 | 5 V starts a sleeping PM3 | Continue. The owner also presses a PM3 button |
+| 7 | The power bank stays on for 30 minutes with the board and the PM3 connected | Continue. Use a bank with a low-current mode, or the 18650 version |
 
 **Stage 1: record and live data.** Firmware with USB, workout rules, storage and live Bluetooth. *Done when* an existing fitness app shows live data, and a stored 500 m workout agrees with the PM3.
 
 **Stage 2: app.** Collect, write to Health, acknowledge, live screen. *Done when* a workout rowed without the phone appears once in Health after the phone returns.
 
-**Stage 3: battery box.** Power parts, button, sleep, case. *Done when* the measured current gives the battery life that the owner accepted, and the box runs for two weeks of normal use.
+**Stage 3: box.** Version 1 with a power bank, 5 V switch, clock module and case. The 18650 version comes later, if the owner wants a smaller box. *Done when* the measured current gives the battery life that the owner accepted, and the box runs for two weeks of normal use.
 
 **Later:** motion wake-up, heart rate, Apple Watch, Wi-Fi renewal of the app.
 
@@ -263,8 +285,8 @@ Exact GPIO numbers, UUIDs, byte layouts, task structure, retry times, LED patter
 - https://github.com/xtool-org/xtool
 - Apple: HealthKit documentation, TN3115 (Bluetooth background rules), forum thread 825838 (missing workouts)
 
-## 15. Open decisions for the owner
+## 15. Decisions on 2026-12-31
 
-1. **Battery life.** Is a charge about every 12 weeks acceptable? If not, approach C replaces approach A.
-2. **Weekly use.** The calculation assumes 3.5 hours each week.
-3. **Other people.** The design assumes that only the owner uses the rower. If others use it too, the app must ask before it writes a workout to Health.
+1. **Power:** start with a power bank or one 18650. The USB approach stays.
+2. **Weekly use:** about 4 hours.
+3. **Other people:** only the owner uses the rower. The app can write workouts to Health without a question.
