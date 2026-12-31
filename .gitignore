@@ -3,3 +3,8 @@ healthtest/out/
 *.p12
 *.mobileprovision
 .env*
+usbprobe/build/
+usbprobe/sdkconfig
+usbprobe/sdkconfig.old
+*.log
+screenlog.*

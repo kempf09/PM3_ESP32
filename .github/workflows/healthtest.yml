@@ -2,6 +2,7 @@ name: healthtest
 on:
   push:
     branches: [throwaway/first]
+    paths: [healthtest/**, .github/workflows/healthtest.yml]
 permissions:
   contents: read
 jobs:
